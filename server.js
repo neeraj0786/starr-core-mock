@@ -21,6 +21,12 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'); let raw = ''; for await (const c of req) { raw += c; if (raw.length > 2e5) break; }
   const send = (s, b, type = 'text/xml; charset=utf-8') => { res.writeHead(s, { 'content-type': type }); res.end(b); };
   if (req.method === 'GET' && (url.pathname === '/' || url.searchParams.has('wsdl'))) return send(200, WSDL, 'text/plain; charset=utf-8');
+  // Claim files for automated tests, served only under a secret path (FILES_TOKEN) from a mounted folder.
+  if (req.method === 'GET' && process.env.FILES_TOKEN && url.pathname.startsWith(`/files/${process.env.FILES_TOKEN}/`)) {
+    const rel = decodeURIComponent(url.pathname.slice(`/files/${process.env.FILES_TOKEN}/`.length));
+    if (!/^[\w-]+\/[\w.-]+$/.test(rel)) return send(404, 'not found', 'text/plain');
+    try { const b = require('node:fs').readFileSync(require('node:path').join('/data/files', rel)); res.writeHead(200, { 'content-type': rel.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg' }); return res.end(b); } catch { return send(404, 'not found', 'text/plain'); }
+  }
   if (req.method === 'GET' && url.pathname === '/health') return send(200, '{"ok":true}', 'application/json');
   let m;
   if (req.method === 'GET' && (m = url.pathname.match(/^\/sandbox\/audit\/([\w-]+)$/))) return send(200, JSON.stringify({ claim_id: m[1], submissions: audit.filter((a) => a.claimId === m[1]) }), 'application/json');
